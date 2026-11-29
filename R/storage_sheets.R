@@ -1846,6 +1846,7 @@ read_latest_pipeline_status <- function() {
     workflow_run_id = val(current$workflow_runs[[val(current$progress$current_stage)]]),
     last_search_date = val(current$search$search_date),
     canonical_existing = val(current$baseline$canonical_records),
+    workflow_w01_run_id = val(current$workflow_runs$W01),
     workflow_w08_run_id = val(current$workflow_runs$W08),
     search_results_total = val(current$counts$search_results),
     search_results_update = val(current$search$search_results),
