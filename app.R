@@ -938,6 +938,30 @@ w08_status_is_final <- function(p) {
   !is.na(done) && done >= 9L
 }
 
+
+# Current-update citation chasing KPIs come only from the production branch.
+read_citation_chasing_metrics <- function(p, reader=read_github_text_file) {
+  id <- as.character(p$update_id %||% "")
+  if(length(id)!=1L || !grepl("^[A-Za-z0-9._-]+$",id)) return(NULL)
+  z <- tryCatch(jsonlite::fromJSON(reader(paste0("docs/workflow08b/kpis/",id,".json"),
+    ref="workflow01-final-architecture"),simplifyVector=FALSE),error=function(e) NULL)
+  if(is.null(z)||!identical(z$schema,"w08b-citation-kpis-v1")||!identical(z$update_id,id)) return(NULL)
+  valid_count <- function(x) is.numeric(x)&&length(x)==1L&&is.finite(x)&&x>=0&&x==floor(x)
+  if(!valid_count(z$new_candidates)||!valid_count(z$ambiguous_candidates)||
+     !is.character(z$candidate_status)||length(z$candidate_status)!=1L||
+     !z$candidate_status%in%c("provisional","final")) return(NULL)
+  if(!is.null(z$supplemental_w01_run_id) &&
+     !identical(as.character(z$supplemental_w01_run_id),as.character(p$workflow_w01_run_id))) return(NULL)
+  # Do not show a previously final count against a different W08 generation.
+  if(!is.null(z$included_articles) &&
+     (!valid_count(z$included_articles)||z$included_articles>z$new_candidates||
+       (!is.null(z$final_w08_run_id)&&
+        !identical(as.character(z$final_w08_run_id),as.character(p$workflow_w08_run_id))))) {
+    z$included_articles <- NULL
+  }
+  z
+}
+
 server <- function(input, output, session) {
   authenticated <- reactiveVal(FALSE)
   current_user <- reactiveVal(NULL)
@@ -1039,6 +1063,7 @@ server <- function(input, output, session) {
   pipeline_status_rv <- reactiveVal(NULL)
   manual_screening_rv <- reactiveVal(NULL)
   authoritative_w08_rv <- reactiveVal(NULL)
+  citation_chasing_rv <- reactiveVal(NULL)
   backend_reset_status <- reactiveVal("")
 
   search_scope_string_rv <- reactiveVal("")
@@ -1065,6 +1090,7 @@ server <- function(input, output, session) {
     )
     if(!is.null(refreshed)) {
       pipeline_status_rv(refreshed)
+      citation_chasing_rv(read_citation_chasing_metrics(refreshed))
       if (w08_status_is_final(refreshed)) {
         authoritative_w08_rv(tryCatch(
           read_authoritative_w08_metrics(expected_run_id = refreshed$workflow_w08_run_id),
@@ -1592,7 +1618,9 @@ server <- function(input, output, session) {
       if (w08_finalised) "—" else p$canonical_existing
     }
 
-    workflow_labels <- c("0. Search","1. Dedup","2. Repair","3. Retract","4. Screen","5. Code","6. Country","7. Topics","8. Review","9. Report","10. Dashboard")
+    citation_metrics <- citation_chasing_rv()
+    if(!is.null(citation_metrics)&&!identical(citation_metrics$update_id,as.character(p$update_id))) citation_metrics <- NULL
+    workflow_labels <- c("0. Search","1. Dedup","2. Repair","3. Retract","4. Screen","5. Species","6. Country","7. Topics","8. Review","9. Report","10. Dashboard")
     segs <- lapply(seq_along(workflow_labels),function(i){
       cls <- "workflow-segment"
       if(i <= completed) cls <- paste(cls,"done")
@@ -1707,6 +1735,20 @@ server <- function(input, output, session) {
           stage_position=8L,
           inline_note=if(stage_complete(8L)) fmt_pipeline_pair_delta(p$topic_with_update,p$topic_without_update) else NULL,
           compact_value=TRUE
+        ),
+        kpi(
+          "New cit. chas. results",
+          fmt_pipeline_n(citation_metrics$new_candidates),
+          if(is.null(citation_metrics)) "Awaiting deduplication" else if(citation_metrics$ambiguous_candidates>0L)
+            paste0(fmt_pipeline_n(citation_metrics$ambiguous_candidates)," awaiting adjudication") else
+            if(identical(citation_metrics$candidate_status,"final")) "unique candidate articles" else "provisional candidates",
+          class_extra=if(is.null(citation_metrics)||!identical(citation_metrics$candidate_status,"final")) "pre-update" else NULL
+        ),
+        kpi(
+          "Included cit. chas. articles",
+          fmt_pipeline_n(citation_metrics$included_articles),
+          if(is.null(citation_metrics$included_articles)) "Pending final W08 outcomes" else "included articles",
+          class_extra=if(is.null(citation_metrics$included_articles)) "pre-update" else NULL
         ),
         kpi(
           "Canonical database",
@@ -9557,6 +9599,7 @@ server <- function(input, output, session) {
     )
     if(!is.null(refreshed)) {
       pipeline_status_rv(refreshed)
+      citation_chasing_rv(read_citation_chasing_metrics(refreshed))
       if (w08_status_is_final(refreshed)) {
         authoritative_w08_rv(tryCatch(
           read_authoritative_w08_metrics(expected_run_id = refreshed$workflow_w08_run_id),
