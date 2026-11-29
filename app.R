@@ -849,12 +849,12 @@ ui <- page_fillable(
     @media (max-width:620px) { .assignment-kpis { grid-template-columns:repeat(2,minmax(100px,1fr)); } }
     .pipeline-summary { background:#fff; border:1px solid #dde3e8; border-radius:12px; padding:.85rem 1rem; margin-bottom:1rem; box-shadow:0 2px 10px rgba(22,33,43,.04); }
     .pipeline-summary-top { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:.65rem 1rem; margin-bottom:.65rem; }
-    .pipeline-kpis { display:grid; grid-template-columns:repeat(5,minmax(145px,1fr)); gap:.5rem; margin-top:.15rem; }
-    .pipeline-kpi { background:#f7f8fa; border:1px solid #e1e5e9; border-radius:8px; padding:.62rem .72rem .58rem .72rem; min-width:0; }
+    .pipeline-kpis { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:.35rem; margin-top:.15rem; }
+    .pipeline-kpi { background:#f7f8fa; border:1px solid #e1e5e9; border-radius:8px; padding:.45rem .4rem; min-width:0; }
     .pipeline-kpi-label { display:block; color:#6a747d; font-size:.8rem; line-height:1.2; margin-bottom:.2rem; overflow-wrap:anywhere; }
-    .pipeline-kpi-value-row { display:block; white-space:nowrap; }
-    .pipeline-kpi-value { display:block; font-size:1.12rem; line-height:1.2; font-weight:700; white-space:nowrap; }
-    .pipeline-kpi-value.compact { font-size:1rem; }
+    .pipeline-kpi-value-row { display:block; white-space:normal; }
+    .pipeline-kpi-value { display:block; font-size:clamp(.8rem, .95vw, 1.05rem); line-height:1.2; font-weight:700; white-space:normal; }
+    .pipeline-kpi-value.compact { font-size:clamp(.72rem, .82vw, .95rem); }
     .pipeline-kpi-inline-note { display:block; color:#7c858d; font-size:.7rem; line-height:1.2; font-weight:600; white-space:nowrap; margin-top:.08rem; }
     .pipeline-kpi-sub { display:block; color:#7c858d; font-size:.74rem; line-height:1.2; margin-top:.12rem; overflow-wrap:anywhere; }
     .pipeline-kpi.pre-update {
@@ -871,7 +871,8 @@ ui <- page_fillable(
     .workflow-segment.done { background:#1f5d50; }
     .workflow-segment.active { background:#8fb7ac; box-shadow:0 0 0 1px #1f5d50 inset; }
     .workflow-labels { display:grid; grid-template-columns:repeat(11,1fr); gap:.28rem; margin-top:.22rem; color:#7b858d; font-size:.69rem; text-align:center; }
-    @media (max-width: 1000px) { .pipeline-kpis { grid-template-columns:repeat(3,minmax(135px,1fr)); } }
+    @media (max-width: 1100px) { .pipeline-kpis { grid-template-columns:repeat(6,minmax(0,1fr)); } }
+    @media (max-width: 800px) { .pipeline-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
     @media (max-width: 620px) { .pipeline-kpis { grid-template-columns:repeat(2,minmax(120px,1fr)); } }
     @media (max-width: 390px) { .pipeline-kpis { grid-template-columns:1fr; } }
   "))
