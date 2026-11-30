@@ -849,7 +849,7 @@ ui <- page_fillable(
     @media (max-width:620px) { .assignment-kpis { grid-template-columns:repeat(2,minmax(100px,1fr)); } }
     .pipeline-summary { background:#fff; border:1px solid #dde3e8; border-radius:12px; padding:.85rem 1rem; margin-bottom:1rem; box-shadow:0 2px 10px rgba(22,33,43,.04); }
     .pipeline-summary-top { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:.65rem 1rem; margin-bottom:.65rem; }
-    .pipeline-kpis { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:.35rem; margin-top:.15rem; }
+    .pipeline-kpis { display:grid; grid-template-columns:repeat(11,minmax(0,1fr)); gap:.35rem; margin-top:.15rem; }
     .pipeline-kpi { background:#f7f8fa; border:1px solid #e1e5e9; border-radius:8px; padding:.45rem .4rem; min-width:0; }
     .pipeline-kpi-label { display:block; color:#6a747d; font-size:.8rem; line-height:1.2; margin-bottom:.2rem; overflow-wrap:anywhere; }
     .pipeline-kpi-value-row { display:block; white-space:normal; }
@@ -1589,7 +1589,25 @@ server <- function(input, output, session) {
       read_github_w04_kappa_registry(ref = "workflow01-final-architecture")
     }
     w04_kappa_registry_rv(registry)
-    w04_kappa_registry_summary(registry)
+    metrics <- w04_kappa_registry_summary(registry)
+    # The validation registry and operational adjudications have different
+    # denominators. Report separately rather than double-count overlapping
+    # articles or treating adjudication as an agreement observation.
+    metrics$resolution_screened <- if (identical(storage_backend(),"google_sheets")) {
+      events <- c(
+        read_sheet_w04_decision_log_from_tab(w04_resolution_decision_tab()),
+        read_sheet_w04_decision_log_from_tab(w04_conflict_decision_tab())
+      )
+      ids <- vapply(events,function(x) {
+        id <- as.character(x$record_id %||% "")
+        choice <- as.character(x$decision %||% "")
+        if(length(id)!=1L || is.na(id) || !nzchar(id) ||
+           length(choice)!=1L || is.na(choice) || !choice %in% c("retain","exclude","uncertain")) return("")
+        id
+      },character(1))
+      length(unique(ids[nzchar(ids)]))
+    } else NA_integer_
+    metrics
   }
 
   pipeline_summary_ui <- function() {
@@ -1697,15 +1715,6 @@ server <- function(input, output, session) {
           stage_position=4L,
           inline_note=if(stage_complete(4L)) fmt_pipeline_delta(p$retracted_update) else NULL
         ),
-        {
-          m <- manual_screening_rv()
-          kpi(
-            "Manually screened",
-            if(is.null(m)) "—" else fmt_pipeline_n(m$manually_screened),
-            if(is.null(m) || is.na(m$kappa)) NULL else paste0("κ ",sprintf("%.3f",m$kappa)),
-            stage_position=5L
-          )
-        },
         kpi(
           "Screened",
           paste0(fmt_pipeline_n(p$screened_include)," / ",fmt_pipeline_n(p$screened_exclude)),
@@ -1763,7 +1772,19 @@ server <- function(input, output, session) {
       div(
         class="workflow-labels",
         lapply(workflow_labels,tags$span)
-      )
+      ),
+      {
+        m <- manual_screening_rv()
+        div(
+          class="text-secondary small mt-2",
+          if(is.null(m)) "Manual screening statistics unavailable" else paste0(
+            "Manually screened: ",fmt_pipeline_n(m$manually_screened)," (validation)",
+            if(!is.na(m$kappa)) paste0("; κ ",sprintf("%.3f",m$kappa)) else "",
+            if(!is.null(m$resolution_screened) && !is.na(m$resolution_screened))
+              paste0(" · Human relevance adjudications: ",fmt_pipeline_n(m$resolution_screened)," records") else ""
+          )
+        )
+      }
     )
   }
 
