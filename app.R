@@ -4274,7 +4274,7 @@ server <- function(input, output, session) {
     if (!session_can("manage_assignments")) return(NULL)
 
     all_assignments <- assignment_registry_rv()
-    has_w01_batch <- nzchar(as.character(batch_id_rv())) && length(w01_all_cases_rv()) > 0L && length(w01_active_assignment_events()) < length(w01_all_cases_rv())
+    has_w01_batch <- nzchar(as.character(batch_id_rv())) && length(w01_all_cases_rv()) > 0L
     w08b_queue <- w08b_review_queue_rv()
     has_w08b_batch <- !is.null(w08b_queue) && length(w08b_queue$cases) > 0L
     has_w02_batch <- nzchar(as.character(w02_batch_id_rv())) && length(w02_all_cases_rv()) > 0L
