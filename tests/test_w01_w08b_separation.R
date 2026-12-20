@@ -21,3 +21,27 @@ stopifnot(
   grepl("queue_w08b_dedup_active",w08b,fixed=TRUE)
 )
 cat("PASS: W01 monthly review and W08b citation-chasing dashboard/exports are distinct\n")
+
+# Exercise the production visibility predicate with completed W01 cases.
+visibility_line <- grep("has_w01_batch <-",strsplit(app,"\n",fixed=TRUE)[[1]],value=TRUE,fixed=TRUE)
+stopifnot(length(visibility_line)==1L)
+predicate <- parse(text=trimws(visibility_line))
+batch_id_rv <- function() "w01-run-test"
+w01_all_cases_rv <- function() as.list(seq_len(4L))
+w01_active_assignment_events <- function() as.list(seq_len(4L))
+eval(predicate)
+stopifnot(isTRUE(has_w01_batch))
+w01_all_cases_rv <- function() list()
+eval(predicate)
+stopifnot(!isTRUE(has_w01_batch))
+batch_id_rv <- function() ""
+w01_all_cases_rv <- function() as.list(seq_len(4L))
+eval(predicate)
+stopifnot(!isTRUE(has_w01_batch))
+stopifnot(
+  grepl('isTRUE(w01_resolution_ready())',app,fixed=TRUE),
+  grepl('"w01_mark_resolved"',app,fixed=TRUE),
+  grepl('expected <- "workflow01-final-architecture"',dispatch,fixed=TRUE),
+  grepl('ref = github_production_ref()',dispatch,fixed=TRUE)
+)
+cat("PASS: completed W01 remains visible and dispatch targets production branch\n")
