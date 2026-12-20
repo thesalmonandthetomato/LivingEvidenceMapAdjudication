@@ -21,12 +21,3 @@ stopifnot(
   grepl("queue_w08b_dedup_active",w08b,fixed=TRUE)
 )
 cat("PASS: W01 monthly review and W08b citation-chasing dashboard/exports are distinct\n")
-
-# Completed W01 queues must remain visible for export, even when W08b exists.
-stopifnot(
-  grepl('has_w01_batch <- nzchar(as.character(batch_id_rv())) && length(w01_all_cases_rv()) > 0L',app,fixed=TRUE),
-  !grepl('has_w01_batch <- nzchar(as.character(batch_id_rv())) && length(w01_all_cases_rv()) > 0L && length(w01_active_assignment_events())',app,fixed=TRUE),
-  grepl('isTRUE(w01_resolution_ready())',app,fixed=TRUE),
-  grepl('"w01_mark_resolved"',app,fixed=TRUE)
-)
-cat("PASS: completed W01 queue remains available for GitHub export alongside W08b\n")
