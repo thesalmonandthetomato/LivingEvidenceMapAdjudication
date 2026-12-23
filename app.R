@@ -941,6 +941,74 @@ w08_status_is_final <- function(p) {
 
 
 # Current-update citation chasing KPIs come only from the production branch.
+# Read only the immutable status snapshot referenced by the production
+# citation KPI file. Dispatch and reset controls still use the live status.
+read_search_snapshot <- function(commit) {
+  assert_production_github_target("workflow01-final-architecture")
+  stopifnot(identical(github_dispatch_repo(),"thesalmonandthetomato/LivingEvidenceMap"),
+            is.character(commit),length(commit)==1L,grepl("^[0-9a-f]{40}$",commit))
+  file <- github_api_get_json(paste0("https://api.github.com/repos/",github_dispatch_repo(),
+    "/contents/docs/current_run/current_run_status.json?ref=",commit))
+  stopifnot(identical(file$encoding,"base64"))
+  jsonlite::fromJSON(rawToChar(jsonlite::base64_dec(gsub("[[:space:]]","",file$content))),
+                     simplifyVector=FALSE)
+}
+
+read_citation_display <- function(p, reader=read_github_text_file, snapshot=read_search_snapshot) {
+  z <- read_citation_chasing_metrics(p,reader)
+  id <- as.character(p$update_id)
+  if(is.null(z) && grepl("^[A-Za-z0-9_-]+$",id)) {
+    route <- tryCatch(jsonlite::fromJSON(reader(paste0("docs/workflow08b/routing/",id,".json"),
+      ref="workflow01-final-architecture"),simplifyVector=FALSE),error=function(e) NULL)
+    if(identical(route$update_id,id) && identical(route$stage,"citation_chasing_started") &&
+       identical(route$original_w08_run_id,p$workflow_w08_run_id) &&
+       identical(route$original_w01_run_id,p$workflow_w01_run_id))
+      return(list(update_id=id,discovering=TRUE))
+  }
+  if(is.null(z) || is.null(z$supplemental_w01_run_id)) return(z)
+  z$search_pass <- tryCatch({
+    original <- snapshot(z$baseline_membership_commit)
+    stopifnot(identical(original$schema,"living-evidence-map-current-run-status-v1"),
+      identical(original$update_id,id),
+      identical(original$workflow_runs$W01,z$original_w01_run_id),
+      identical(original$progress$W08$status,"complete"))
+    pipeline_status_fields(original)
+  },error=function(e) NULL)
+  z
+}
+
+citation_summary_status <- function(p,z) {
+  if(is.null(z) || !identical(z$update_id,p$update_id)) return(p)
+  missing_snapshot <- FALSE
+  if(!is.null(z$supplemental_w01_run_id)) {
+    if(!identical(z$supplemental_w01_run_id,p$workflow_w01_run_id)) return(p)
+    fields <- c("search_results_total","search_results_update","deduplicated_records","deduplicated_update",
+      "enriched_records","enriched_update","retracted_records","retracted_update",
+      "screened_include","screened_exclude","screened_include_update","screened_exclude_update",
+      "species_records","species_update","geography_with","geography_without","geography_with_update",
+      "geography_without_update","topic_with","topic_without","topic_with_update","topic_without_update")
+    missing_snapshot <- is.null(z$search_pass)
+    for(key in fields) p[[key]] <- z$search_pass[[key]] %||% ""
+  }
+  if(is.null(z$included_articles)) {
+    pos <- suppressWarnings(as.integer(p$active_workflow))
+    stages <- c("search","deduplication","enrichment","retraction checks","screening",
+                "species coding","geography coding","topic coding","final review")
+    phase <- if(isTRUE(z$discovering)) "finding citations" else if(isTRUE(z$ambiguous_candidates>0))
+      "awaiting duplicate adjudication" else if(is.null(z$supplemental_w01_run_id))
+      "deduplicating citations" else if(length(pos)==1L && pos %in% seq_along(stages))
+      stages[[pos]] else "finalising citation outcomes"
+    if(grepl("fail|error|blocked|awaiting human|paused",p$status_label,ignore.case=TRUE))
+      phase <- p$status_label
+    count <- if(isTRUE(z$discovering)) "" else paste0(" · ",format(z$new_candidates,big.mark=",",scientific=FALSE)," candidates")
+    p$status_label <- paste0("Citation chasing (W08b) — ",phase,count)
+    p$completed_through <- "8"
+    p$active_workflow <- "9"
+  }
+  if(missing_snapshot) p$status_label <- paste(p$status_label,"· Database snapshot unavailable")
+  p
+}
+
 read_citation_chasing_metrics <- function(p, reader=read_github_text_file) {
   id <- as.character(p$update_id %||% "")
   if(length(id)!=1L || !grepl("^[A-Za-z0-9._-]+$",id)) return(NULL)
@@ -1091,7 +1159,7 @@ server <- function(input, output, session) {
     )
     if(!is.null(refreshed)) {
       pipeline_status_rv(refreshed)
-      citation_chasing_rv(read_citation_chasing_metrics(refreshed))
+      citation_chasing_rv(read_citation_display(refreshed))
       if (w08_status_is_final(refreshed)) {
         authoritative_w08_rv(tryCatch(
           read_authoritative_w08_metrics(expected_run_id = refreshed$workflow_w08_run_id),
@@ -1619,6 +1687,7 @@ server <- function(input, output, session) {
       ))
     }
 
+    p <- citation_summary_status(p,citation_chasing_rv())
     completed <- suppressWarnings(as.integer(as.character(p$completed_through %||% "0")))
     active <- suppressWarnings(as.integer(as.character(p$active_workflow %||% "")))
     if(is.na(completed)) completed <- 0L
@@ -1638,7 +1707,7 @@ server <- function(input, output, session) {
     }
 
     citation_metrics <- citation_chasing_rv()
-    if(!is.null(citation_metrics)&&!identical(citation_metrics$update_id,as.character(p$update_id))) citation_metrics <- NULL
+    if(isTRUE(citation_metrics$discovering)||(!is.null(citation_metrics)&&!identical(citation_metrics$update_id,as.character(p$update_id)))) citation_metrics <- NULL
     workflow_labels <- c("0. Search","1. Dedup","2. Repair","3. Retract","4. Screen","5. Species","6. Country","7. Topics","8. Review","9. Report","10. Dashboard")
     segs <- lapply(seq_along(workflow_labels),function(i){
       cls <- "workflow-segment"
@@ -9621,7 +9690,7 @@ server <- function(input, output, session) {
     )
     if(!is.null(refreshed)) {
       pipeline_status_rv(refreshed)
-      citation_chasing_rv(read_citation_chasing_metrics(refreshed))
+      citation_chasing_rv(read_citation_display(refreshed))
       if (w08_status_is_final(refreshed)) {
         authoritative_w08_rv(tryCatch(
           read_authoritative_w08_metrics(expected_run_id = refreshed$workflow_w08_run_id),

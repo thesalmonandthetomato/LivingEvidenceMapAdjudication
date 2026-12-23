@@ -1832,6 +1832,11 @@ read_latest_pipeline_status <- function() {
     return(NULL)
   }
 
+  pipeline_status_fields(current)
+}
+
+pipeline_status_fields <- function(current) {
+  val <- function(x) if (is.null(x) || !length(x)) "" else as.character(x[[1L]])
   delta_value <- function(cur, prev) {
     a <- suppressWarnings(as.numeric(val(cur)))
     b <- suppressWarnings(as.numeric(val(prev)))
