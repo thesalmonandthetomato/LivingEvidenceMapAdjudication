@@ -1953,7 +1953,7 @@
       "checksum": "0ee7bf07e3e5c4d039296665a54b3557"
     },
     "app.R": {
-      "checksum": "6285008e41622023d32c1b70dd876631"
+      "checksum": "5d8d5f4ab59e899df54ea8371d8c4b21"
     },
     "appdevelopment/adjudication-performance-improvements.md": {
       "checksum": "96d53b03835024697d42c3b121303192"
@@ -2235,7 +2235,7 @@
       "checksum": "4eb8af71824e27f3e50e72b564066887"
     },
     "R/storage_sheets.R": {
-      "checksum": "890473d23d5c3b9439f799d74c99461b"
+      "checksum": "785dc8c9caeff535823fb3f4bf9f2220"
     },
     "R/users.R": {
       "checksum": "d3f37db7cc40d7babaf4468d1394ad84"
@@ -2325,7 +2325,7 @@
       "checksum": "8711ce8a4c4eefc92e61781498c81e7d"
     },
     "tests/test_w08_canonical_kpi.R": {
-      "checksum": "1679f7b3a912501ea7d60b0761a1ce83"
+      "checksum": "7c0729d45227e8fa53127cb59d6d2feb"
     },
     "tests/test_w08_citation_metadata.R": {
       "checksum": "25a62b4f65204c673bfeced7cae3c529"
