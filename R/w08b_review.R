@@ -85,17 +85,37 @@ append_w08b_review_decision <- function(queue,case,decision,target,rationale,rev
 
 # W08b abstract repairs are an append-only audit, isolated from standard W01.
 # The queue is immutable: corrections are overlays keyed to the source record.
+w08b_repair_rows <- function(repairs,sha) {
+  fields<-c("queue_sha256","review_case_id","source_kind","source_record_id","action","value","reviewer","saved_at_utc")
+  empty<-as.data.frame(setNames(rep(list(character()),length(fields)),fields),stringsAsFactors=FALSE)
+  if(!nrow(repairs))return(empty)
+  if(ncol(repairs)!=length(fields))stop("Unexpected W08b repair column count")
+  first<-as.character(unlist(repairs[1L,,drop=FALSE],use.names=FALSE))
+  names(repairs)<-fields
+  if(identical(first,fields))repairs<-repairs[-1L,,drop=FALSE]
+  else if(!grepl("^[0-9a-f]{64}$",first[[1L]]))stop("Unrecognised W08b repair header")
+  if(!nrow(repairs))return(empty)
+  blank<-function(x)is.na(x)|!nzchar(trimws(x))
+  nonempty<-!apply(repairs,1L,function(x)all(blank(x)))
+  repairs<-repairs[nonempty,,drop=FALSE]
+  if(!nrow(repairs))return(empty)
+  if(any(!grepl("^[0-9a-f]{64}$",repairs$queue_sha256))||
+     any(blank(repairs$review_case_id)|blank(repairs$source_record_id)|blank(repairs$reviewer)|blank(repairs$saved_at_utc))||
+     any(!repairs$source_kind%in%c("candidate","historical"))||
+     any(!repairs$action%in%c("replace_abstract","strip_abstract"))||
+     any(repairs$action=="replace_abstract"&blank(repairs$value))||
+     any(repairs$action=="strip_abstract"&!blank(repairs$value)))
+    stop("Invalid abstract repair row; W08b review stopped")
+  repairs[repairs$queue_sha256==sha,,drop=FALSE]
+}
 read_w08b_abstract_repairs <- function(queue_sha) {
   gs4_auth_from_env()
   ss <- sheet_id_from_env()
   tab <- "repairs_w08b_dedup"
   if (!tab %in% sheet_names_cached(ss, refresh=TRUE)) return(list())
-  data <- googlesheets4::read_sheet(ss, sheet=tab, col_types="c")
-  if (!nrow(data)) return(list())
-  required <- c("queue_sha256","review_case_id","source_kind","source_record_id",
-                "action","value","reviewer","saved_at_utc")
-  if (!all(required %in% names(data))) stop("Invalid W08b abstract repair registry")
-  rows <- data[data$queue_sha256 == queue_sha, , drop=FALSE]
+  # Legacy tabs start with a repair. Read row one as data until verified.
+  raw <- googlesheets4::read_sheet(ss,sheet=tab,col_names=FALSE,col_types="c")
+  rows <- w08b_repair_rows(as.data.frame(raw),queue_sha)
   lapply(seq_len(nrow(rows)), function(i) as.list(rows[i,,drop=FALSE]))
 }
 append_w08b_abstract_repair <- function(queue, case, source_kind, record, action, value, reviewer) {
@@ -112,12 +132,15 @@ append_w08b_abstract_repair <- function(queue, case, source_kind, record, action
   gs4_auth_from_env()
   ss <- sheet_id_from_env()
   tab <- "repairs_w08b_dedup"
-  if (!tab %in% sheet_names_cached(ss,refresh=TRUE)) sheet_add_cached(ss, tab)
+  new_tab <- !tab %in% sheet_names_cached(ss,refresh=TRUE)
   row <- data.frame(queue_sha256=queue$sha,review_case_id=as.character(case$review_case_id),
     source_kind=source_kind,source_record_id=source_id,
     action=action,value=if(action=="strip_abstract")"" else as.character(value),
     reviewer=as.character(reviewer),saved_at_utc=format(Sys.time(),"%Y-%m-%dT%H:%M:%SZ",tz="UTC"),
     stringsAsFactors=FALSE)
-  googlesheets4::sheet_append(ss,data=row,sheet=tab)
+  if(new_tab) {
+    sheet_add_cached(ss,tab)
+    googlesheets4::range_write(ss,data=row,sheet=tab,range="A1",col_names=TRUE)
+  } else googlesheets4::sheet_append(ss,data=row,sheet=tab)
   invisible(as.list(row[1,,drop=FALSE]))
 }

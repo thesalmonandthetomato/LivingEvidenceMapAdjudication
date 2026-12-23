@@ -45,3 +45,25 @@ stopifnot(
   grepl('ref = github_production_ref()',dispatch,fixed=TRUE)
 )
 cat("PASS: completed W01 remains visible and dispatch targets production branch\n")
+
+local({
+  source("R/w08b_review.R",local=TRUE)
+  sha <- strrep("a",64)
+  r <- data.frame(queue_sha256=sha,review_case_id="one",source_kind="candidate",
+    source_record_id="id",action="replace_abstract",value="saved text",
+    reviewer="tester",saved_at_utc="2026-12-23T00:00:00Z",stringsAsFactors=FALSE)
+  other <- transform(r,queue_sha256=strrep("b",64))
+  header <- r
+  header[1,] <- as.list(names(r))
+  for (raw in list(r,rbind(r,other),rbind(header,r,other))) {
+    names(raw)<-paste0("V",seq_along(raw))
+    found<-w08b_repair_rows(raw,sha)
+    stopifnot(nrow(found)==1L,identical(found$value,"saved text"))
+  }
+  stopifnot(!nrow(w08b_repair_rows(header,sha)),!nrow(w08b_repair_rows(other,sha)),
+    !nrow(w08b_repair_rows(data.frame(),sha)),
+    nrow(w08b_repair_rows(transform(r,action="strip_abstract",value=NA_character_),sha))==1L)
+  for(bad in list(r[,-1],transform(r,action="invalid"),transform(r,queue_sha256="bad")))
+    stopifnot(inherits(try(w08b_repair_rows(bad,sha),silent=TRUE),"try-error"))
+  cat("PASS: W08b headed and headerless repair registries, first row, queue isolation and invalid data\n")
+})
